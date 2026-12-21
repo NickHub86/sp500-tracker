@@ -24,7 +24,7 @@ jobs:
       - name: Fetch latest close
         env:
           TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
-          TRACKER_SYMBOL: SPX
+          TRACKER_SYMBOL: SPY
         run: python3 update_data.py
 
       - name: Commit updated data if changed
