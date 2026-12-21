@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S&amp;P 500 Moving Average Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            surface: '#ffffff',
+            canvas: '#f8fafc',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom thin scrollbar for tables */
+    .table-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    input[type="range"] {
+      accent-color: #0f172a;
+    }
+    .pill-active {
+      background-color: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .toggle-dot {
+      transition: transform 150ms ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 200ms ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Main Wrapper -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5">
+
+    <!-- Header Strip -->
+    <header class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="trending-up" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">S&amp;P 500</h1>
+                <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">.INX · INDEXSP</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Moving Average Tracker &middot; Updated <span id="headerAsOf">Dec 18, 2026</span></p>
+            </div>
+          </div>
+
+          <div class="hidden sm:block h-10 w-px bg-slate-200"></div>
+
+          <div class="flex items-baseline gap-3 flex-wrap">
+            <span id="headerPrice" class="text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-slate-900">7,301.33</span>
+            <span id="headerChangeBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+              +104.73 (+1.46%)
+            </span>
+          </div>
+        </div>
+
+        <!-- Snapshot Metadata & Quick Action -->
+        <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs">
+          <div class="grid grid-cols-2 sm:flex sm:items-center gap-x-5 gap-y-2 text-slate-500">
+            <div>
+              <div class="uppercase tracking-wider text-[10px] font-medium text-slate-400">Open</div>
+              <div id="metaOpen" class="font-semibold text-slate-700 tabular-nums mt-0.5">7,199.26</div>
+            </div>
+            <div>
+              <div class="uppercase tracking-wider text-[10px] font-medium text-slate-400">Prev Close</div>
+              <div id="metaPrevClose" class="font-semibold text-slate-700 tabular-nums mt-0.5">7,196.60</div>
+            </div>
+            <div>
+              <div class="uppercase tracking-wider text-[10px] font-medium text-slate-400">Day Range</div>
+              <div id="metaRange" class="font-semibold text-slate-700 tabular-nums mt-0.5">7,181.06 – 7,317.13</div>
+            </div>
+            <div>
+              <div class="uppercase tracking-wider text-[10px] font-medium text-slate-400">Volume</div>
+              <div id="metaVolume" class="font-semibold text-slate-700 tabular-nums mt-0.5">6.80B</div>
+            </div>
+          </div>
+          <div class="hidden xl:block h-8 w-px bg-slate-200"></div>
+          <button id="scrollToLogBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-colors shadow-sm cursor-pointer">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            Log Close
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- KPI Summary Row -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5" aria-label="Moving average summary">
+      <!-- Card 1: Short / 20D -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block"></span>
+            <span id="kpiShortLabel">20-Day SMA</span>
+          </span>
+          <span id="kpiShortBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums">—</span>
+        </div>
+        <div class="mt-2.5 flex items-baseline justify-between gap-2">
+          <span id="kpiShortValue" class="text-2xl font-bold tracking-tight tabular-nums text-slate-900">—</span>
+          <span id="kpiShortDiff" class="text-xs font-medium tabular-nums text-slate-500">—</span>
+        </div>
+        <div class="mt-2 text-[11px] text-slate-400" id="kpiShortSub">Short-term momentum</div>
+      </div>
+
+      <!-- Card 2: 50D -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+            <span id="kpiMidLabel">50-Day SMA</span>
+          </span>
+          <span id="kpiMidBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums">—</span>
+        </div>
+        <div class="mt-2.5 flex items-baseline justify-between gap-2">
+          <span id="kpiMidValue" class="text-2xl font-bold tracking-tight tabular-nums text-slate-900">—</span>
+          <span id="kpiMidDiff" class="text-xs font-medium tabular-nums text-slate-500">—</span>
+        </div>
+        <div class="mt-2 text-[11px] text-slate-400" id="kpiMidSub">Intermediate trend</div>
+      </div>
+
+      <!-- Card 3: 200D -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
+            <span id="kpiLongLabel">200-Day SMA</span>
+          </span>
+          <span id="kpiLongBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums">—</span>
+        </div>
+        <div class="mt-2.5 flex items-baseline justify-between gap-2">
+          <span id="kpiLongValue" class="text-2xl font-bold tracking-tight tabular-nums text-slate-900">—</span>
+          <span id="kpiLongDiff" class="text-xs font-medium tabular-nums text-slate-500">—</span>
+        </div>
+        <div class="mt-2 text-[11px] text-slate-400" id="kpiLongSub">Long-term baseline</div>
+      </div>
+
+      <!-- Card 4: Trend Signal (50D vs 200D) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-slate-500">50D / 200D Regime</span>
+          <span id="kpiSignalBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full">—</span>
+        </div>
+        <div class="mt-2.5 flex items-baseline justify-between gap-2">
+          <span id="kpiSignalTitle" class="text-xl font-bold tracking-tight text-slate-900">—</span>
+          <span id="kpiSignalSpread" class="text-xs font-semibold tabular-nums text-slate-600">—</span>
+        </div>
+        <div class="mt-2 text-[11px] text-slate-500" id="kpiSignalMeta">Last crossover: —</div>
+      </div>
+    </section>
+
+    <!-- Primary Chart Card -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+      <!-- Top Controls Row -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <!-- Time Range Selector -->
+        <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit overflow-x-auto max-w-full" role="group" aria-label="Timeframe">
+          <button type="button" data-range="1M" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">1M</button>
+          <button type="button" data-range="3M" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">3M</button>
+          <button type="button" data-range="6M" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">6M</button>
+          <button type="button" data-range="YTD" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">YTD</button>
+          <button type="button" data-range="1Y" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer pill-active">1Y</button>
+          <button type="button" data-range="ALL" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">2Y</button>
+        </div>
+
+        <!-- MA Type Toggle -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-medium text-slate-500">Type:</span>
+          <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-xl" role="group" aria-label="Moving average type">
+            <button type="button" data-matype="SMA" class="matype-btn px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer pill-active">SMA</button>
+            <button type="button" data-matype="EMA" class="matype-btn px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">EMA</button>
+            <button type="button" data-matype="BOTH" class="matype-btn px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">Both</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlay Toggles & Custom Period -->
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-1 border-t border-slate-100">
+        <div class="flex items-center flex-wrap gap-2">
+          <span class="text-xs font-medium text-slate-500 mr-1">Overlays:</span>
+          <button type="button" data-ma="20" class="ma-toggle inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer bg-indigo-50 text-indigo-700 border-indigo-200">
+            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>20-Day
+          </button>
+          <button type="button" data-ma="50" class="ma-toggle inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer bg-amber-50 text-amber-700 border-amber-200">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>50-Day
+          </button>
+          <button type="button" data-ma="100" class="ma-toggle inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer bg-white text-slate-500 border-slate-200 hover:bg-slate-50">
+            <span class="w-2 h-2 rounded-full bg-teal-500"></span>100-Day
+          </button>
+          <button type="button" data-ma="200" class="ma-toggle inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer bg-rose-50 text-rose-700 border-rose-200">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span>200-Day
+          </button>
+          <button type="button" data-ma="custom" class="ma-toggle inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer bg-white text-slate-500 border-slate-200 hover:bg-slate-50">
+            <span class="w-2 h-2 rounded-full bg-violet-600"></span>Custom (<span id="customPillNum">30</span>D)
+          </button>
+          <span class="hidden sm:inline-block h-4 w-px bg-slate-200 mx-0.5"></span>
+          <button type="button" id="bbToggleBtn" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer bg-white text-slate-500 border-slate-200 hover:bg-slate-50" title="20-Day Bollinger Bands (±2σ)">
+            <span class="w-2 h-2 rounded-sm bg-sky-500"></span>Bollinger (20, 2)
+          </button>
+        </div>
+
+        <!-- Custom Period Slider -->
+        <div class="flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 w-fit">
+          <label for="customPeriodInput" class="text-xs font-medium text-slate-600 whitespace-nowrap">Custom Period:</label>
+          <input id="customPeriodSlider" type="range" min="5" max="250" step="1" value="30" class="w-24 sm:w-32 cursor-pointer" />
+          <input id="customPeriodInput" type="number" min="5" max="250" step="1" value="30" class="w-14 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          <span class="text-xs text-slate-400">days</span>
+        </div>
+      </div>
+
+      <!-- Both Mode Legend Note -->
+      <div id="bothModeNote" class="hidden text-[11px] text-slate-500 flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+        <i data-lucide="info" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+        <span>Showing <strong class="font-semibold text-slate-700">solid lines</strong> for Simple Moving Average (SMA) and <strong class="font-semibold text-slate-700">dashed lines</strong> for Exponential Moving Average (EMA).</span>
+      </div>
+
+      <!-- Primary Chart Container -->
+      <div class="relative h-72 sm:h-96 w-full">
+        <canvas id="mainChart"></canvas>
+      </div>
+
+      <!-- Range Summary Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs text-slate-500">
+        <div class="flex items-center gap-4 flex-wrap">
+          <span>Period Change: <strong id="rangeChange" class="tabular-nums text-slate-900">—</strong></span>
+          <span>Range High: <strong id="rangeHigh" class="tabular-nums text-slate-900">—</strong></span>
+          <span>Range Low: <strong id="rangeLow" class="tabular-nums text-slate-900">—</strong></span>
+          <span>Data Points: <strong id="rangeCount" class="tabular-nums text-slate-900">—</strong></span>
+          <span>RSI (14): <strong id="stripRsi" class="tabular-nums text-slate-900">—</strong></span>
+          <span>BB %B: <strong id="stripBbPctB" class="tabular-nums text-slate-900">—</strong></span>
+        </div>
+        <div class="text-[11px] text-slate-400">Hover chart for exact daily values &amp; distance from each MA</div>
+      </div>
+    </section>
+
+    <!-- Secondary Row: Spread Oscillator + Log New Close -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Lower Oscillator Card: Price vs MA (%) & RSI (14) -->
+      <section class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-xl" role="tablist" aria-label="Lower indicator chart">
+              <button type="button" data-oscmode="spread" class="osc-mode-btn px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer pill-active">MA Distance %</button>
+              <button type="button" data-oscmode="rsi" class="osc-mode-btn px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer text-slate-600 hover:text-slate-900">RSI (14)</button>
+            </div>
+            <span id="rsiLiveBadge" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums border">—</span>
+          </div>
+          <div id="oscSelectWrap" class="flex items-center gap-2">
+            <label for="oscillatorSelect" class="text-xs text-slate-500 whitespace-nowrap">Compare to:</label>
+            <select id="oscillatorSelect" class="text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-900 cursor-pointer">
+              <option value="20">20-Day</option>
+              <option value="50">50-Day</option>
+              <option value="100">100-Day</option>
+              <option value="200" selected>200-Day</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+        </div>
+        <p id="oscSubtitle" class="text-xs text-slate-500 -mt-1 mb-2.5">Measures how stretched the S&amp;P 500 is above or below the selected average.</p>
+        <div class="relative h-48 sm:h-56 w-full mt-auto">
+          <canvas id="spreadChart"></canvas>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 mt-2.5 pt-2 border-t border-slate-100">
+          <span id="oscLegend" class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500"></span>Above MA</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-rose-500"></span>Below MA</span>
+          </span>
+          <span id="oscStats" class="tabular-nums text-slate-500 font-medium">—</span>
+        </div>
+      </section>
+
+      <!-- Log New Close & Data Management Card -->
+      <section id="logSection" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between space-y-4">
+        <div>
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900">Track New Close</h2>
+            <span id="customCountBadge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 tabular-nums">0 added</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">Add future daily closes to keep your moving averages up to date in this browser.</p>
+
+          <form id="logCloseForm" class="mt-4 space-y-3">
+            <div>
+              <label for="newDateInput" class="block text-xs font-medium text-slate-700 mb-1">Trading Date</label>
+              <input id="newDateInput" type="date" required class="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:bg-white tabular-nums" />
+            </div>
+            <div>
+              <label for="newPriceInput" class="block text-xs font-medium text-slate-700 mb-1">Closing Price</label>
+              <input id="newPriceInput" type="number" step="0.01" min="1" required placeholder="e.g. 7325.50" class="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:bg-white tabular-nums" />
+            </div>
+            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer">
+              <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+              Save Close &amp; Recalculate
+            </button>
+          </form>
+        </div>
+
+        <!-- Import / Export / Reset Controls -->
+        <div class="pt-3 border-t border-slate-100 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            <button id="exportCsvBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              Export CSV
+            </button>
+            <label for="importCsvInput" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              Import CSV
+            </label>
+            <input id="importCsvInput" type="file" accept=".csv,text/csv" class="sr-only" />
+          </div>
+
+          <div id="resetConfirmWrap" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
+            <span class="text-rose-800 font-medium">Clear added closes?</span>
+            <div class="flex items-center gap-1.5">
+              <button id="confirmResetBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer">Yes</button>
+              <button id="cancelResetBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium cursor-pointer">Cancel</button>
+            </div>
+          </div>
+
+          <button id="resetDataBtn" type="button" class="hidden w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-medium transition-colors cursor-pointer">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            Reset to Built-In Data
+          </button>
+
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Built-in history spans Dec 20, 2024 – Dec 18, 2026 (499 trading days). CSV imports accept <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600">date,close</code> columns.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Historical Data Table Card -->
+    <section class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">Historical Closes &amp; Moving Averages</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Newest trading days first. Showing active <span id="tableTypeLabel" class="font-medium text-slate-700">SMA</span> values.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Table Filter -->
+          <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs">
+            <button type="button" data-filter="all" class="tbl-filter-btn px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer pill-active">All</button>
+            <button type="button" data-filter="crossovers" class="tbl-filter-btn px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer text-slate-600 hover:text-slate-900">Crossovers</button>
+            <button type="button" data-filter="custom" class="tbl-filter-btn px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer text-slate-600 hover:text-slate-900">My Entries</button>
+          </div>
+          <!-- Date Search -->
+          <div class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="tableSearch" type="text" placeholder="Filter date (2026-11)" class="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 focus:bg-white w-44" />
+          </div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto table-scroll">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <th class="py-3 px-4">Date</th>
+              <th class="py-3 px-4 text-right">Close</th>
+              <th class="py-3 px-4 text-right">Day Chg</th>
+              <th class="py-3 px-4 text-right" id="thShort">20D</th>
+              <th class="py-3 px-4 text-right" id="thMid">50D</th>
+              <th class="py-3 px-4 text-right" id="thLong">200D</th>
+              <th class="py-3 px-4 text-right" id="thCustom">30D</th>
+              <th class="py-3 px-4 text-right">vs 200D</th>
+              <th class="py-3 px-4 text-right">Signal / Action</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-100 text-xs tabular-nums"></tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500 bg-slate-50/50">
+        <div id="paginationInfo">Showing 0 of 0</div>
+        <div class="flex items-center gap-1.5">
+          <button id="prevPageBtn" type="button" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-slate-700 cursor-pointer">Prev</button>
+          <span id="pageIndicator" class="px-2 font-medium text-slate-700 tabular-nums">1 / 1</span>
+          <button id="nextPageBtn" type="button" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium text-slate-700 cursor-pointer">Next</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-[11px] text-slate-400 pb-4">
+      Market data retrieved from Google Finance (.INX / INDEXSP) through Dec 18, 2026 close. Moving averages are calculated locally from daily closing prices.
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. VERIFIED HISTORICAL DATA (S&P 500 / .INX, Dec 20, 2024 – Dec 18, 2026)
+    // =========================================================================
+    const BASE_SNAPSHOT = {
+      symbol: '.INX',
+      exchange: 'INDEXSP',
+      name: 'S&P 500',
+      lastDate: '2026-12-18',
+      lastPrice: 7301.33,
+      prevClose: 7196.60,
+      open: 7199.26,
+      high: 7317.13,
+      low: 7181.06,
+      volume: 6803049547
+    };
+
+    const BASE_DATA = [
+      // Q4 2024 – Q1 2025
+      ['2024-12-20',5930.85],['2024-12-23',5974.07],['2024-12-24',6040.04],['2024-12-26',6037.59],['2024-12-27',5970.84],
+      ['2024-12-30',5906.94],['2024-12-31',5881.63],['2025-01-02',5868.55],['2025-01-03',5942.47],['2025-01-06',5975.38],
+      ['2025-01-07',5909.03],['2025-01-08',5918.25],['2025-01-10',5827.04],['2025-01-13',5836.22],['2025-01-14',5842.91],
+      ['2025-01-15',5949.91],['2025-01-16',5937.34],['2025-01-17',5996.66],['2025-01-21',6049.24],['2025-01-22',6086.37],
+      ['2025-01-23',6118.71],['2025-01-24',6101.24],['2025-01-27',6012.28],['2025-01-28',6067.70],['2025-01-29',6039.31],
+      ['2025-01-30',6071.17],['2025-01-31',6040.53],['2025-02-03',5994.57],['2025-02-04',6037.88],['2025-02-05',6061.48],
+      ['2025-02-06',6083.57],['2025-02-07',6025.99],['2025-02-10',6066.44],['2025-02-11',6068.50],['2025-02-12',6051.97],
+      ['2025-02-13',6115.07],['2025-02-14',6114.63],['2025-02-18',6129.58],['2025-02-19',6144.15],['2025-02-20',6117.52],
+      ['2025-02-21',6013.13],['2025-02-24',5983.25],['2025-02-25',5955.25],['2025-02-26',5956.06],['2025-02-27',5861.57],
+      ['2025-02-28',5954.50],['2025-03-03',5849.72],['2025-03-04',5778.15],['2025-03-05',5842.63],['2025-03-06',5738.52],
+      ['2025-03-07',5770.20],['2025-03-10',5614.56],['2025-03-11',5572.07],['2025-03-12',5599.30],['2025-03-13',5521.52],
+      ['2025-03-14',5638.94],['2025-03-17',5675.12],['2025-03-18',5614.66],['2025-03-19',5675.29],['2025-03-20',5662.89],
+      // Q1 – Q2 2025
+      ['2025-03-21',5667.56],['2025-03-24',5767.57],['2025-03-25',5776.65],['2025-03-26',5712.20],['2025-03-27',5693.31],
+      ['2025-03-28',5580.94],['2025-03-31',5611.85],['2025-04-01',5633.07],['2025-04-02',5670.97],['2025-04-03',5396.52],
+      ['2025-04-04',5074.08],['2025-04-07',5062.25],['2025-04-08',4982.77],['2025-04-09',5456.90],['2025-04-10',5268.05],
+      ['2025-04-11',5363.36],['2025-04-14',5405.97],['2025-04-15',5396.63],['2025-04-16',5275.70],['2025-04-17',5282.70],
+      ['2025-04-21',5158.20],['2025-04-22',5287.76],['2025-04-23',5375.86],['2025-04-24',5484.77],['2025-04-25',5525.21],
+      ['2025-04-28',5528.75],['2025-04-29',5560.83],['2025-04-30',5569.06],['2025-05-01',5604.14],['2025-05-02',5686.67],
+      ['2025-05-05',5650.38],['2025-05-06',5606.91],['2025-05-07',5631.28],['2025-05-08',5663.94],['2025-05-09',5659.91],
+      ['2025-05-12',5844.19],['2025-05-13',5886.55],['2025-05-14',5892.58],['2025-05-15',5916.93],['2025-05-16',5958.38],
+      ['2025-05-19',5963.60],['2025-05-20',5940.46],['2025-05-21',5844.61],['2025-05-22',5842.01],['2025-05-23',5802.82],
+      ['2025-05-27',5921.54],['2025-05-28',5888.55],['2025-05-29',5912.17],['2025-05-30',5911.69],['2025-06-02',5935.94],
+      ['2025-06-03',5970.37],['2025-06-04',5970.81],['2025-06-05',5939.30],['2025-06-06',6000.36],['2025-06-09',6005.88],
+      ['2025-06-10',6038.81],['2025-06-11',6022.24],['2025-06-12',6045.26],['2025-06-13',5976.97],['2025-06-16',6033.11],
+      ['2025-06-17',5982.72],['2025-06-18',5980.87],['2025-06-20',5967.84],
+      // Q2 – Q3 2025
+      ['2025-06-23',6025.17],['2025-06-24',6092.18],['2025-06-25',6092.16],['2025-06-26',6141.02],['2025-06-27',6173.07],
+      ['2025-06-30',6204.95],['2025-07-01',6198.01],['2025-07-02',6227.42],['2025-07-03',6279.35],['2025-07-07',6229.98],
+      ['2025-07-08',6225.52],['2025-07-09',6263.26],['2025-07-10',6280.46],['2025-07-11',6259.75],['2025-07-14',6268.56],
+      ['2025-07-15',6243.76],['2025-07-16',6263.70],['2025-07-17',6297.36],['2025-07-18',6296.79],['2025-07-21',6305.60],
+      ['2025-07-22',6309.62],['2025-07-23',6358.91],['2025-07-24',6363.35],['2025-07-25',6388.64],['2025-07-28',6389.77],
+      ['2025-07-29',6370.86],['2025-07-30',6362.90],['2025-07-31',6339.39],['2025-08-01',6238.01],['2025-08-04',6329.94],
+      ['2025-08-05',6299.19],['2025-08-06',6345.06],['2025-08-07',6340.00],['2025-08-08',6389.45],['2025-08-11',6373.45],
+      ['2025-08-12',6445.76],['2025-08-13',6466.58],['2025-08-14',6468.54],['2025-08-15',6449.80],['2025-08-18',6449.15],
+      ['2025-08-19',6411.37],['2025-08-20',6395.78],['2025-08-21',6370.17],['2025-08-22',6466.91],['2025-08-25',6439.32],
+      ['2025-08-26',6465.94],['2025-08-27',6481.40],['2025-08-28',6501.86],['2025-08-29',6460.26],['2025-09-02',6415.54],
+      ['2025-09-03',6448.26],['2025-09-04',6502.08],['2025-09-05',6481.50],['2025-09-08',6495.15],['2025-09-09',6512.61],
+      ['2025-09-10',6532.04],['2025-09-11',6587.47],['2025-09-12',6584.29],['2025-09-15',6615.28],['2025-09-16',6606.76],
+      ['2025-09-17',6600.35],['2025-09-18',6631.96],['2025-09-19',6664.36],
+      // Q3 – Q4 2025
+      ['2025-09-22',6693.75],['2025-09-23',6656.92],['2025-09-24',6637.97],['2025-09-25',6604.72],['2025-09-26',6643.70],
+      ['2025-09-29',6661.21],['2025-09-30',6688.46],['2025-10-01',6711.20],['2025-10-02',6715.35],['2025-10-03',6715.79],
+      ['2025-10-06',6740.28],['2025-10-07',6714.59],['2025-10-08',6753.72],['2025-10-09',6735.11],['2025-10-10',6552.51],
+      ['2025-10-13',6654.72],['2025-10-14',6644.31],['2025-10-15',6671.06],['2025-10-16',6629.07],['2025-10-17',6664.01],
+      ['2025-10-20',6735.13],['2025-10-21',6735.35],['2025-10-22',6699.40],['2025-10-23',6738.44],['2025-10-24',6791.69],
+      ['2025-10-27',6875.16],['2025-10-28',6890.89],['2025-10-29',6890.59],['2025-10-30',6822.34],['2025-10-31',6840.20],
+      ['2025-11-03',6851.97],['2025-11-04',6771.55],['2025-11-05',6796.29],['2025-11-06',6720.32],['2025-11-07',6728.80],
+      ['2025-11-10',6832.43],['2025-11-11',6846.61],['2025-11-12',6850.92],['2025-11-13',6737.49],['2025-11-14',6734.11],
+      ['2025-11-17',6672.41],['2025-11-18',6617.32],['2025-11-19',6642.16],['2025-11-20',6538.76],['2025-11-21',6602.99],
+      ['2025-11-24',6705.12],['2025-11-25',6765.88],['2025-11-26',6812.61],['2025-12-01',6812.63],['2025-12-02',6829.37],
+      ['2025-12-03',6849.72],['2025-12-04',6857.12],['2025-12-05',6870.40],['2025-12-08',6846.51],['2025-12-09',6840.51],
+      ['2025-12-10',6886.68],['2025-12-11',6901.00],['2025-12-12',6827.41],['2025-12-15',6816.51],['2025-12-16',6800.26],
+      ['2025-12-17',6721.43],['2025-12-18',6774.76],['2025-12-19',6834.50],
+      // Q4 2025 – Q1 2026
+      ['2025-12-22',6878.49],['2025-12-23',6909.79],['2025-12-24',6932.05],['2025-12-26',6929.94],['2025-12-29',6905.74],
+      ['2025-12-30',6896.24],['2025-12-31',6845.50],['2026-01-02',6858.47],['2026-01-05',6902.05],['2026-01-06',6944.82],
+      ['2026-01-07',6920.93],['2026-01-08',6921.46],['2026-01-09',6966.28],['2026-01-12',6977.27],['2026-01-13',6963.74],
+      ['2026-01-14',6926.60],['2026-01-15',6944.47],['2026-01-16',6940.01],['2026-01-20',6796.86],['2026-01-21',6875.62],
+      ['2026-01-22',6913.35],['2026-01-23',6915.61],['2026-01-26',6950.23],['2026-01-27',6978.60],['2026-01-28',6978.03],
+      ['2026-01-29',6969.01],['2026-01-30',6939.03],['2026-02-02',6976.44],['2026-02-03',6917.81],['2026-02-04',6882.72],
+      ['2026-02-05',6798.40],['2026-02-06',6932.30],['2026-02-09',6964.82],['2026-02-10',6941.81],['2026-02-11',6941.47],
+      ['2026-02-12',6832.76],['2026-02-13',6836.17],['2026-02-17',6843.22],['2026-02-18',6881.31],['2026-02-19',6861.89],
+      ['2026-02-20',6909.51],['2026-02-23',6837.75],['2026-02-24',6890.07],['2026-02-25',6946.13],['2026-02-26',6908.86],
+      ['2026-02-27',6878.88],['2026-03-02',6881.62],['2026-03-03',6816.63],['2026-03-04',6869.50],['2026-03-05',6830.71],
+      ['2026-03-06',6740.02],['2026-03-09',6795.99],['2026-03-10',6781.48],['2026-03-11',6775.80],['2026-03-12',6672.62],
+      ['2026-03-13',6632.19],['2026-03-16',6699.38],['2026-03-17',6716.09],['2026-03-18',6624.70],['2026-03-19',6606.49],
+      ['2026-03-20',6506.48],
+      // Q1 – Q2 2026
+      ['2026-03-23',6581.00],['2026-03-24',6556.37],['2026-03-25',6591.90],['2026-03-26',6477.16],['2026-03-27',6368.85],
+      ['2026-03-30',6343.72],['2026-03-31',6528.52],['2026-04-01',6575.32],['2026-04-02',6582.69],['2026-04-06',6611.83],
+      ['2026-04-07',6616.85],['2026-04-08',6782.81],['2026-04-09',6824.66],['2026-04-10',6816.89],['2026-04-13',6886.24],
+      ['2026-04-14',6967.38],['2026-04-15',7022.95],['2026-04-16',7041.28],['2026-04-17',7126.06],['2026-04-20',7109.14],
+      ['2026-04-21',7064.01],['2026-04-22',7137.90],['2026-04-23',7108.40],['2026-04-24',7165.08],['2026-04-27',7173.91],
+      ['2026-04-28',7138.80],['2026-04-29',7135.95],['2026-04-30',7209.01],['2026-05-01',7230.12],['2026-05-04',7200.75],
+      ['2026-05-05',7259.22],['2026-05-06',7365.12],['2026-05-07',7337.11],['2026-05-08',7398.93],['2026-05-11',7412.84],
+      ['2026-05-12',7400.96],['2026-05-13',7444.25],['2026-05-14',7501.24],['2026-05-15',7408.50],['2026-05-18',7403.05],
+      ['2026-05-19',7353.61],['2026-05-20',7432.97],['2026-05-21',7445.72],['2026-05-22',7473.47],['2026-05-26',7519.12],
+      ['2026-05-27',7520.36],['2026-05-28',7563.63],['2026-05-29',7580.06],['2026-06-01',7599.96],['2026-06-02',7609.78],
+      ['2026-06-03',7553.68],['2026-06-04',7584.31],['2026-06-05',7383.74],['2026-06-08',7405.73],['2026-06-09',7386.65],
+      ['2026-06-10',7266.99],['2026-06-11',7394.30],['2026-06-12',7431.46],['2026-06-15',7554.29],['2026-06-16',7511.35],
+      ['2026-06-17',7420.10],['2026-06-18',7500.58],
+      // Q2 – Q3 2026
+      ['2026-06-22',7472.79],['2026-06-23',7365.46],['2026-06-24',7358.22],['2026-06-25',7357.49],['2026-06-26',7354.02],
+      ['2026-06-29',7440.43],['2026-06-30',7499.36],['2026-07-01',7483.23],['2026-07-02',7483.24],['2026-07-06',7537.43],
+      ['2026-07-07',7503.85],['2026-07-08',7482.71],['2026-07-09',7543.64],['2026-07-10',7575.39],['2026-07-13',7515.34],
+      ['2026-07-14',7543.59],['2026-07-15',7572.40],['2026-07-16',7533.77],['2026-07-17',7457.69],['2026-07-20',7443.28],
+      ['2026-07-21',7509.20],['2026-07-22',7498.96],['2026-07-23',7408.30],['2026-07-24',7411.98],['2026-07-27',7413.18],
+      ['2026-07-28',7428.78],['2026-07-29',7316.15],['2026-07-30',7437.63],['2026-07-31',7489.72],['2026-08-03',7600.50],
+      ['2026-08-04',7736.52],['2026-08-05',7723.55],['2026-08-06',7709.96],['2026-08-07',7757.64],['2026-08-10',7753.11],
+      ['2026-08-11',7728.20],['2026-08-12',7748.50],['2026-08-13',7798.99],['2026-08-14',7785.76],['2026-08-17',7745.06],
+      ['2026-08-18',7691.76],['2026-08-19',7707.98],['2026-08-20',7641.16],['2026-08-21',7674.37],['2026-08-24',7652.86],
+      ['2026-08-25',7677.28],['2026-08-26',7675.70],['2026-08-27',7730.99],['2026-08-28',7711.76],['2026-08-31',7686.14],
+      ['2026-09-01',7631.47],['2026-09-02',7666.60],['2026-09-03',7747.71],['2026-09-04',7718.60],['2026-09-08',7673.52],
+      ['2026-09-09',7636.36],['2026-09-10',7591.70],['2026-09-11',7656.98],['2026-09-14',7619.98],['2026-09-15',7585.73],
+      ['2026-09-16',7551.81],['2026-09-17',7637.76],['2026-09-18',7650.50],
+      // Q3 – Q4 2026
+      ['2026-09-21',7764.70],['2026-09-22',7764.64],['2026-09-23',7706.03],['2026-09-24',7704.13],['2026-09-25',7743.41],
+      ['2026-09-28',7683.69],['2026-09-29',7670.84],['2026-09-30',7651.54],['2026-10-01',7666.45],['2026-10-02',7722.72],
+      ['2026-10-05',7773.95],['2026-10-06',7818.93],['2026-10-07',7801.77],['2026-10-08',7765.36],['2026-10-09',7811.54],
+      ['2026-10-12',7807.24],['2026-10-13',7805.45],['2026-10-14',7718.94],['2026-10-15',7744.06],['2026-10-16',7659.44],
+      ['2026-10-19',7690.73],['2026-10-20',7712.57],['2026-10-21',7757.17],['2026-10-22',7663.43],['2026-10-23',7623.68],
+      ['2026-10-26',7676.77],['2026-10-27',7722.60],['2026-10-28',7743.98],['2026-10-29',7720.39],['2026-10-30',7580.07],
+      ['2026-11-02',7541.40],['2026-11-03',7568.92],['2026-11-04',7688.62],['2026-11-05',7353.73],['2026-11-06',7376.86],
+      ['2026-11-09',7549.94],['2026-11-10',7520.93],['2026-11-11',7619.38],['2026-11-12',7592.40],['2026-11-13',7561.67],
+      ['2026-11-16',7416.59],['2026-11-17',7340.53],['2026-11-18',7323.63],['2026-11-19',7175.83],['2026-11-20',6910.39],
+      ['2026-11-23',7237.17],['2026-11-24',7201.09],['2026-11-25',7182.78],['2026-11-27',7297.49],['2026-11-30',7344.73],
+      ['2026-12-01',7404.20],['2026-12-02',7401.26],['2026-12-03',7405.98],['2026-12-04',7297.07],['2026-12-07',7222.54],
+      ['2026-12-08',7257.08],['2026-12-09',7258.07],['2026-12-10',7046.57],['2026-12-11',7066.17],['2026-12-14',6984.58],
+      ['2026-12-15',6893.46],['2026-12-16',6974.08],['2026-12-17',7196.60],['2026-12-18',7301.33]
+    ];
+
+    // =========================================================================
+    // 2. STATE & PERSISTENCE
+    // =========================================================================
+    const STORAGE_KEY = 'sp500_ma_tracker_custom_v1';
+
+    const state = {
+      range: '1Y',
+      maType: 'SMA', // 'SMA' | 'EMA' | 'BOTH'
+      activeMAs: { 20: true, 50: true, 100: false, 200: true, custom: false },
+      showBollinger: false,
+      customPeriod: 30,
+      oscillatorMode: 'spread', // 'spread' | 'rsi'
+      oscillatorTarget: '200', // '20' | '50' | '100' | '200' | 'custom'
+      tableFilter: 'all', // 'all' | 'crossovers' | 'custom'
+      tableSearch: '',
+      page: 1,
+      pageSize: 15,
+      customEntries: loadCustomEntries()
+    };
+
+    let mainChartInstance = null;
+    let spreadChartInstance = null;
+    let computedSeries = [];
+
+    function loadCustomEntries() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(e => e && typeof e.date === 'string' && Number.isFinite(Number(e.close)));
+        }
+      } catch (e) {
+        // Ignore storage errors
+      }
+      return [];
+    }
+
+    function saveCustomEntries() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.customEntries));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    // =========================================================================
+    // 3. MATH & SERIES COMPUTATIONS
+    // =========================================================================
+    function calcSMA(closes, period) {
+      const result = new Array(closes.length).fill(null);
+      if (period < 1 || closes.length < period) return result;
+      let sum = 0;
+      for (let i = 0; i < closes.length; i++) {
+        sum += closes[i];
+        if (i >= period) sum -= closes[i - period];
+        if (i >= period - 1) result[i] = sum / period;
+      }
+      return result;
+    }
+
+    function calcEMA(closes, period) {
+      const result = new Array(closes.length).fill(null);
+      if (period < 1 || closes.length < period) return result;
+      let sum = 0;
+      for (let i = 0; i < period; i++) sum += closes[i];
+      let ema = sum / period;
+      result[period - 1] = ema;
+      const k = 2 / (period + 1);
+      for (let i = period; i < closes.length; i++) {
+        ema = closes[i] * k + ema * (1 - k);
+        result[i] = ema;
+      }
+      return result;
+    }
+
+    function calcBollinger(closes, period = 20, mult = 2) {
+      const mid = calcSMA(closes, period);
+      const upper = new Array(closes.length).fill(null);
+      const lower = new Array(closes.length).fill(null);
+      const pctB = new Array(closes.length).fill(null);
+      for (let i = period - 1; i < closes.length; i++) {
+        const mean = mid[i];
+        let sqSum = 0;
+        for (let j = i - period + 1; j <= i; j++) {
+          const d = closes[j] - mean;
+          sqSum += d * d;
+        }
+        const sd = Math.sqrt(sqSum / period);
+        const up = mean + mult * sd;
+        const lo = mean - mult * sd;
+        upper[i] = up;
+        lower[i] = lo;
+        pctB[i] = up !== lo ? (closes[i] - lo) / (up - lo) : 0.5;
+      }
+      return { mid, upper, lower, pctB };
+    }
+
+    function calcRSI(closes, period = 14) {
+      const result = new Array(closes.length).fill(null);
+      if (closes.length <= period) return result;
+      let gainSum = 0;
+      let lossSum = 0;
+      for (let i = 1; i <= period; i++) {
+        const chg = closes[i] - closes[i - 1];
+        if (chg >= 0) gainSum += chg;
+        else lossSum += -chg;
+      }
+      let avgGain = gainSum / period;
+      let avgLoss = lossSum / period;
+      result[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+      for (let i = period + 1; i < closes.length; i++) {
+        const chg = closes[i] - closes[i - 1];
+        const gain = chg > 0 ? chg : 0;
+        const loss = chg < 0 ? -chg : 0;
+        avgGain = (avgGain * (period - 1) + gain) / period;
+        avgLoss = (avgLoss * (period - 1) + loss) / period;
+        result[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+      }
+      return result;
+    }
+
+    function buildMergedSeries() {
+      const map = new Map();
+      for (const [date, close] of BASE_DATA) {
+        map.set(date, { date, close: Number(close), isCustom: false });
+      }
+      for (const entry of state.customEntries) {
+        map.set(entry.date, { date: entry.date, close: Number(entry.close), isCustom: true });
+      }
+      const sorted = Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+      const closes = sorted.map(d => d.close);
+
+      const cp = state.customPeriod;
+      const sma20 = calcSMA(closes, 20);
+      const sma50 = calcSMA(closes, 50);
+      const sma100 = calcSMA(closes, 100);
+      const sma200 = calcSMA(closes, 200);
+      const smaCustom = calcSMA(closes, cp);
+
+      const ema20 = calcEMA(closes, 20);
+      const ema50 = calcEMA(closes, 50);
+      const ema100 = calcEMA(closes, 100);
+      const ema200 = calcEMA(closes, 200);
+      const emaCustom = calcEMA(closes, cp);
+      const bb = calcBollinger(closes, 20, 2);
+      const rsi14 = calcRSI(closes, 14);
+
+      const useEmaSignal = state.maType === 'EMA';
+      const sig50 = useEmaSignal ? ema50 : sma50;
+      const sig200 = useEmaSignal ? ema200 : sma200;
+
+      return sorted.map((item, i) => {
+        const prevClose = i > 0 ? sorted[i - 1].close : null;
+        const dayDiff = prevClose !== null ? item.close - prevClose : 0;
+        const dayPct = prevClose ? (dayDiff / prevClose) * 100 : 0;
+
+        let crossover = null; // 'golden' | 'death' | null
+        if (i > 0 && sig50[i] !== null && sig200[i] !== null && sig50[i - 1] !== null && sig200[i - 1] !== null) {
+          const wasAbove = sig50[i - 1] >= sig200[i - 1];
+          const isAbove = sig50[i] >= sig200[i];
+          if (!wasAbove && isAbove) crossover = 'golden';
+          if (wasAbove && !isAbove) crossover = 'death';
+        }
+
+        return {
+          ...item,
+          dayDiff,
+          dayPct,
+          sma: { 20: sma20[i], 50: sma50[i], 100: sma100[i], 200: sma200[i], custom: smaCustom[i] },
+          ema: { 20: ema20[i], 50: ema50[i], 100: ema100[i], 200: ema200[i], custom: emaCustom[i] },
+          bb: { mid: bb.mid[i], upper: bb.upper[i], lower: bb.lower[i], pctB: bb.pctB[i] },
+          rsi14: rsi14[i],
+          crossover
+        };
+      });
+    }
+
+    function getFilteredRange(series) {
+      if (!series.length) return [];
+      if (state.range === 'ALL') return series;
+      const lastDate = new Date(series[series.length - 1].date + 'T00:00:00');
+      let cutoff = new Date(lastDate);
+
+      if (state.range === '1M') cutoff.setMonth(cutoff.getMonth() - 1);
+      else if (state.range === '3M') cutoff.setMonth(cutoff.getMonth() - 3);
+      else if (state.range === '6M') cutoff.setMonth(cutoff.getMonth() - 6);
+      else if (state.range === '1Y') cutoff.setFullYear(cutoff.getFullYear() - 1);
+      else if (state.range === 'YTD') cutoff = new Date(lastDate.getFullYear(), 0, 1);
+
+      const cutoffStr = cutoff.toISOString().slice(0, 10);
+      const filtered = series.filter(d => d.date >= cutoffStr);
+      return filtered.length ? filtered : series.slice(-20);
+    }
+
+    // =========================================================================
+    // 4. FORMATTING HELPERS
+    // =========================================================================
+    const fmtNum = (val, decimals = 2) => {
+      if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+      return val.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    };
+
+    const fmtSigned = (val, decimals = 2, suffix = '') => {
+      if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+      const sign = val > 0 ? '+' : '';
+      return `${sign}${fmtNum(val, decimals)}${suffix}`;
+    };
+
+    const fmtShortDate = (iso) => {
+      if (!iso) return '—';
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+
+    const fmtAxisDate = (iso, spanDays) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      if (spanDays <= 100) {
+        return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      }
+      return dt.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-emerald-50 border-emerald-700',
+        error: 'bg-rose-900 text-rose-50 border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      el.className = `pointer-events-auto animate-fade-in px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-lg flex items-center gap-2 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 200ms ease';
+        setTimeout(() => el.remove(), 220);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // 5. RENDERING FUNCTIONS
+    // =========================================================================
+    function renderHeader() {
+      const latest = computedSeries[computedSeries.length - 1];
+      if (!latest) return;
+
+      document.getElementById('headerPrice').textContent = fmtNum(latest.close);
+      document.getElementById('headerAsOf').textContent = latest.isCustom
+        ? `${fmtShortDate(latest.date)} (User Logged)`
+        : fmtShortDate(latest.date);
+
+      const badge = document.getElementById('headerChangeBadge');
+      const isUp = latest.dayDiff >= 0;
+      badge.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums border ${
+        isUp
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-rose-50 text-rose-700 border-rose-200'
+      }`;
+      badge.innerHTML = `<i data-lucide="${isUp ? 'arrow-up-right' : 'arrow-down-right'}" class="w-3.5 h-3.5"></i>${fmtSigned(latest.dayDiff)} (${fmtSigned(latest.dayPct, 2, '%')})`;
+
+      if (!latest.isCustom && latest.date === BASE_SNAPSHOT.lastDate) {
+        document.getElementById('metaOpen').textContent = fmtNum(BASE_SNAPSHOT.open);
+        document.getElementById('metaPrevClose').textContent = fmtNum(BASE_SNAPSHOT.prevClose);
+        document.getElementById('metaRange').textContent = `${fmtNum(BASE_SNAPSHOT.low)} – ${fmtNum(BASE_SNAPSHOT.high)}`;
+        document.getElementById('metaVolume').textContent = `${(BASE_SNAPSHOT.volume / 1e9).toFixed(2)}B`;
+      } else {
+        const prev = computedSeries[computedSeries.length - 2];
+        document.getElementById('metaOpen').textContent = 'User Entry';
+        document.getElementById('metaPrevClose').textContent = prev ? fmtNum(prev.close) : '—';
+        document.getElementById('metaRange').textContent = '—';
+        document.getElementById('metaVolume').textContent = '—';
+      }
+
+      const customCount = state.customEntries.length;
+      const badgeEl = document.getElementById('customCountBadge');
+      const resetBtn = document.getElementById('resetDataBtn');
+      if (customCount > 0) {
+        badgeEl.textContent = `${customCount} added`;
+        badgeEl.classList.remove('hidden');
+        resetBtn.classList.remove('hidden');
+      } else {
+        badgeEl.classList.add('hidden');
+        resetBtn.classList.add('hidden');
+        document.getElementById('resetConfirmWrap').classList.add('hidden');
+      }
+    }
+
+    function updateKpiCard(prefix, label, maVal, closeVal) {
+      document.getElementById(`${prefix}Label`).textContent = label;
+      document.getElementById(`${prefix}Value`).textContent = fmtNum(maVal);
+      const badge = document.getElementById(`${prefix}Badge`);
+      const diffEl = document.getElementById(`${prefix}Diff`);
+
+      if (maVal === null || !Number.isFinite(maVal)) {
+        badge.textContent = 'N/A';
+        badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500';
+        diffEl.textContent = 'Need more data';
+        return;
+      }
+
+      const diff = closeVal - maVal;
+      const pct = (diff / maVal) * 100;
+      const isAbove = diff >= 0;
+      badge.textContent = `${isAbove ? 'Above' : 'Below'} ${Math.abs(pct).toFixed(2)}%`;
+      badge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums ${
+        isAbove
+          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+          : 'bg-rose-50 text-rose-700 border border-rose-200'
+      }`;
+      diffEl.textContent = `${fmtSigned(diff)} pts`;
+      diffEl.className = `text-xs font-medium tabular-nums ${isAbove ? 'text-emerald-600' : 'text-rose-600'}`;
+    }
+
+    function renderKPIs() {
+      const latest = computedSeries[computedSeries.length - 1];
+      if (!latest) return;
+
+      const useEma = state.maType === 'EMA';
+      const typeLabel = useEma ? 'EMA' : 'SMA';
+      const src = useEma ? latest.ema : latest.sma;
+
+      updateKpiCard('kpiShort', `20-Day ${typeLabel}`, src[20], latest.close);
+      updateKpiCard('kpiMid', `50-Day ${typeLabel}`, src[50], latest.close);
+      updateKpiCard('kpiLong', `200-Day ${typeLabel}`, src[200], latest.close);
+
+      // Golden / Death Cross Regime
+      const v50 = src[50];
+      const v200 = src[200];
+      const sigBadge = document.getElementById('kpiSignalBadge');
+      const sigTitle = document.getElementById('kpiSignalTitle');
+      const sigSpread = document.getElementById('kpiSignalSpread');
+      const sigMeta = document.getElementById('kpiSignalMeta');
+
+      if (v50 !== null && v200 !== null) {
+        const isGolden = v50 >= v200;
+        const spreadPct = ((v50 - v200) / v200) * 100;
+        sigBadge.textContent = isGolden ? 'Bullish' : 'Bearish';
+        sigBadge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+          isGolden
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-rose-50 text-rose-700 border-rose-200'
+        }`;
+        sigTitle.textContent = isGolden ? 'Golden Cross' : 'Death Cross';
+        sigSpread.textContent = `${fmtSigned(spreadPct, 2, '%')} spread`;
+        sigSpread.className = `text-xs font-semibold tabular-nums ${isGolden ? 'text-emerald-600' : 'text-rose-600'}`;
+
+        // Find last crossover in series
+        let lastCross = null;
+        for (let i = computedSeries.length - 1; i >= 0; i--) {
+          if (computedSeries[i].crossover) {
+            lastCross = computedSeries[i];
+            break;
+          }
+        }
+        sigMeta.textContent = lastCross
+          ? `Last: ${lastCross.crossover === 'golden' ? 'Golden' : 'Death'} Cross on ${fmtShortDate(lastCross.date)}`
+          : `No crossover recorded in current ${typeLabel} window`;
+      } else {
+        sigBadge.textContent = 'N/A';
+        sigTitle.textContent = 'Insufficient Data';
+        sigSpread.textContent = '—';
+        sigMeta.textContent = 'Requires at least 200 trading days';
+      }
+
+      // Live RSI (14) & Bollinger %B in summary strip
+      const rsiEl = document.getElementById('stripRsi');
+      if (rsiEl) {
+        const rv = latest.rsi14;
+        if (rv !== null && Number.isFinite(rv)) {
+          const stateTxt = rv >= 70 ? 'Overbought' : rv <= 30 ? 'Oversold' : 'Neutral';
+          rsiEl.textContent = `${rv.toFixed(1)} (${stateTxt})`;
+          rsiEl.className = `tabular-nums font-semibold ${rv >= 70 ? 'text-rose-600' : rv <= 30 ? 'text-emerald-600' : 'text-slate-900'}`;
+        } else {
+          rsiEl.textContent = '—';
+          rsiEl.className = 'tabular-nums text-slate-900';
+        }
+      }
+      const bbEl = document.getElementById('stripBbPctB');
+      if (bbEl) {
+        const pv = latest.bb?.pctB;
+        if (pv !== null && pv !== undefined && Number.isFinite(pv)) {
+          bbEl.textContent = `${(pv * 100).toFixed(1)}%`;
+          bbEl.className = `tabular-nums font-semibold ${pv > 1 ? 'text-rose-600' : pv < 0 ? 'text-emerald-600' : 'text-slate-900'}`;
+        } else {
+          bbEl.textContent = '—';
+          bbEl.className = 'tabular-nums text-slate-900';
+        }
+      }
+    }
+
+    function renderMainChart() {
+      const visible = getFilteredRange(computedSeries);
+      if (!visible.length) return;
+
+      const firstDt = new Date(visible[0].date + 'T00:00:00');
+      const lastDt = new Date(visible[visible.length - 1].date + 'T00:00:00');
+      const spanDays = Math.max(1, Math.round((lastDt - firstDt) / 86400000));
+
+      const labels = visible.map(d => fmtAxisDate(d.date, spanDays));
+
+      // Update Range Summary Strip
+      const startClose = visible[0].close;
+      const endClose = visible[visible.length - 1].close;
+      const rDiff = endClose - startClose;
+      const rPct = (rDiff / startClose) * 100;
+      const rHigh = Math.max(...visible.map(d => d.close));
+      const rLow = Math.min(...visible.map(d => d.close));
+
+      const rangeChgEl = document.getElementById('rangeChange');
+      rangeChgEl.textContent = `${fmtSigned(rDiff)} (${fmtSigned(rPct, 2, '%')})`;
+      rangeChgEl.className = `tabular-nums font-semibold ${rDiff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+      document.getElementById('rangeHigh').textContent = fmtNum(rHigh);
+      document.getElementById('rangeLow').textContent = fmtNum(rLow);
+      document.getElementById('rangeCount').textContent = `${visible.length} days`;
+
+      // Show Both Mode note
+      document.getElementById('bothModeNote').classList.toggle('hidden', state.maType !== 'BOTH');
+
+      const datasets = [
+        {
+          label: 'S&P 500 Close',
+          data: visible.map(d => d.close),
+          borderColor: '#0f172a',
+          backgroundColor: (ctx) => {
+            const chart = ctx.chart;
+            const { ctx: c, chartArea } = chart;
+            if (!chartArea) return 'rgba(15, 23, 42, 0.06)';
+            const g = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+            g.addColorStop(0, 'rgba(15, 23, 42, 0.10)');
+            g.addColorStop(1, 'rgba(15, 23, 42, 0.00)');
+            return g;
+          },
+          borderWidth: 2,
+          fill: true,
+          pointRadius: visible.length <= 40 ? 2.5 : 0,
+          pointHoverRadius: 4.5,
+          pointHoverBackgroundColor: '#0f172a',
+          tension: 0.12,
+          order: 10
+        }
+      ];
+
+      const maConfigs = [
+        { key: '20', label: '20D', color: '#6366f1' },
+        { key: '50', label: '50D', color: '#f59e0b' },
+        { key: '100', label: '100D', color: '#14b8a6' },
+        { key: '200', label: '200D', color: '#e11d48' },
+        { key: 'custom', label: `${state.customPeriod}D`, color: '#7c3aed' }
+      ];
+
+      for (const cfg of maConfigs) {
+        if (!state.activeMAs[cfg.key]) continue;
+
+        if (state.maType === 'SMA' || state.maType === 'BOTH') {
+          datasets.push({
+            label: `${cfg.label} SMA`,
+            data: visible.map(d => d.sma[cfg.key]),
+            borderColor: cfg.color,
+            borderWidth: 1.75,
+            fill: false,
+            pointRadius: 0,
+            pointHoverRadius: 3.5,
+            tension: 0.15,
+            spanGaps: false,
+            order: 5
+          });
+        }
+        if (state.maType === 'EMA' || state.maType === 'BOTH') {
+          datasets.push({
+            label: `${cfg.label} EMA`,
+            data: visible.map(d => d.ema[cfg.key]),
+            borderColor: cfg.color,
+            borderWidth: 1.65,
+            borderDash: state.maType === 'BOTH' ? [5, 4] : [],
+            fill: false,
+            pointRadius: 0,
+            pointHoverRadius: 3.5,
+            tension: 0.15,
+            spanGaps: false,
+            order: 4
+          });
+        }
+      }
+
+      if (state.showBollinger) {
+        datasets.push({
+          label: 'BB Upper (20,2)',
+          data: visible.map(d => d.bb.upper),
+          borderColor: 'rgba(14, 165, 233, 0.72)',
+          backgroundColor: 'rgba(14, 165, 233, 0.08)',
+          borderWidth: 1.25,
+          borderDash: [4, 3],
+          fill: '+1',
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          tension: 0.15,
+          spanGaps: false,
+          order: 8
+        });
+        datasets.push({
+          label: 'BB Lower (20,2)',
+          data: visible.map(d => d.bb.lower),
+          borderColor: 'rgba(14, 165, 233, 0.72)',
+          borderWidth: 1.25,
+          borderDash: [4, 3],
+          fill: false,
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          tension: 0.15,
+          spanGaps: false,
+          order: 8
+        });
+      }
+
+      const ctx = document.getElementById('mainChart').getContext('2d');
+      if (mainChartInstance) mainChartInstance.destroy();
+
+      mainChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              display: true,
+              position: 'top',
+              align: 'start',
+              labels: {
+                usePointStyle: true,
+                pointStyle: 'line',
+                boxWidth: 18,
+                padding: 12,
+                color: '#475569',
+                font: { family: 'Inter', size: 11, weight: '500' }
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(15, 23, 42, 0.95)',
+              titleColor: '#f8fafc',
+              bodyColor: '#e2e8f0',
+              borderColor: '#334155',
+              borderWidth: 1,
+              padding: 10,
+              cornerRadius: 10,
+              titleFont: { family: 'Inter', size: 12, weight: '600' },
+              bodyFont: { family: 'Inter', size: 11 },
+              callbacks: {
+                title: (items) => {
+                  const idx = items[0]?.dataIndex;
+                  const row = visible[idx];
+                  if (!row) return '';
+                  return `${fmtShortDate(row.date)}${row.isCustom ? ' (Logged)' : ''}`;
+                },
+                label: (item) => {
+                  const val = item.raw;
+                  if (val === null || val === undefined) return `${item.dataset.label}: N/A`;
+                  const row = visible[item.dataIndex];
+                  if (item.datasetIndex === 0) {
+                    return ` Close: ${fmtNum(val)} (${fmtSigned(row.dayPct, 2, '%')})`;
+                  }
+                  const dist = ((row.close - val) / val) * 100;
+                  return ` ${item.dataset.label}: ${fmtNum(val)} (${fmtSigned(dist, 2, '%')} dist)`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: '#64748b',
+                font: { family: 'Inter', size: 10 },
+                maxTicksLimit: 9,
+                maxRotation: 0
+              }
+            },
+            y: {
+              position: 'right',
+              grid: { color: '#f1f5f9' },
+              border: { display: false },
+              ticks: {
+                color: '#64748b',
+                font: { family: 'Inter', size: 10 },
+                callback: (v) => Number(v).toLocaleString('en-US')
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderSpreadChart() {
+      const visible = getFilteredRange(computedSeries);
+      if (!visible.length) return;
+
+      const firstDt = new Date(visible[0].date + 'T00:00:00');
+      const lastDt = new Date(visible[visible.length - 1].date + 'T00:00:00');
+      const spanDays = Math.max(1, Math.round((lastDt - firstDt) / 86400000));
+      const labels = visible.map(d => fmtAxisDate(d.date, spanDays));
+
+      const selectWrap = document.getElementById('oscSelectWrap');
+      const subtitle = document.getElementById('oscSubtitle');
+      const legend = document.getElementById('oscLegend');
+      const statsEl = document.getElementById('oscStats');
+      const rsiBadge = document.getElementById('rsiLiveBadge');
+
+      const ctx = document.getElementById('spreadChart').getContext('2d');
+      if (spreadChartInstance) spreadChartInstance.destroy();
+
+      if (state.oscillatorMode === 'rsi') {
+        selectWrap.classList.add('hidden');
+        subtitle.textContent = '14-day Wilder Relative Strength Index (0–100). Readings above 70 suggest overbought momentum; below 30 suggest oversold.';
+        legend.innerHTML = `
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-violet-600"></span>RSI (14)</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-rose-400"></span>70 Overbought</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-emerald-400"></span>30 Oversold</span>
+        `;
+
+        const rsiVals = visible.map(d => d.rsi14);
+        const validRsi = rsiVals.filter(v => v !== null && Number.isFinite(v));
+        if (validRsi.length) {
+          const cur = validRsi[validRsi.length - 1];
+          const maxR = Math.max(...validRsi);
+          const minR = Math.min(...validRsi);
+          statsEl.textContent = `Current: ${cur.toFixed(1)} · High: ${maxR.toFixed(1)} · Low: ${minR.toFixed(1)}`;
+          const tag = cur >= 70 ? 'Overbought' : cur <= 30 ? 'Oversold' : 'Neutral';
+          rsiBadge.textContent = `${cur.toFixed(1)} · ${tag}`;
+          rsiBadge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums border ${
+            cur >= 70
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : cur <= 30
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-violet-50 text-violet-700 border-violet-200'
+          }`;
+          rsiBadge.classList.remove('hidden');
+        } else {
+          statsEl.textContent = 'No RSI values in range';
+          rsiBadge.classList.add('hidden');
+        }
+
+        spreadChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'RSI (14)',
+                data: rsiVals,
+                borderColor: '#7c3aed',
+                backgroundColor: 'rgba(124, 58, 237, 0.08)',
+                borderWidth: 2,
+                fill: true,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                tension: 0.15,
+                spanGaps: false
+              },
+              {
+                label: 'Overbought (70)',
+                data: labels.map(() => 70),
+                borderColor: 'rgba(244, 63, 94, 0.55)',
+                borderWidth: 1,
+                borderDash: [4, 4],
+                pointRadius: 0,
+                fill: false
+              },
+              {
+                label: 'Oversold (30)',
+                data: labels.map(() => 30),
+                borderColor: 'rgba(16, 185, 129, 0.55)',
+                borderWidth: 1,
+                borderDash: [4, 4],
+                pointRadius: 0,
+                fill: false
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                padding: 9,
+                cornerRadius: 8,
+                titleFont: { family: 'Inter', size: 11, weight: '600' },
+                bodyFont: { family: 'Inter', size: 11 },
+                filter: (item) => item.datasetIndex === 0,
+                callbacks: {
+                  title: (items) => {
+                    const row = visible[items[0]?.dataIndex];
+                    return row ? fmtShortDate(row.date) : '';
+                  },
+                  label: (item) => {
+                    const v = item.raw;
+                    if (v === null || v === undefined) return ' RSI (14): N/A';
+                    const zone = v >= 70 ? ' (Overbought)' : v <= 30 ? ' (Oversold)' : '';
+                    return ` RSI (14): ${v.toFixed(1)}${zone}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: '#64748b', font: { family: 'Inter', size: 10 }, maxTicksLimit: 8, maxRotation: 0 }
+              },
+              y: {
+                position: 'right',
+                min: 0,
+                max: 100,
+                grid: { color: '#f1f5f9' },
+                border: { display: false },
+                ticks: { color: '#64748b', font: { family: 'Inter', size: 10 }, stepSize: 20 }
+              }
+            }
+          }
+        });
+        return;
+      }
+
+      // Default: Price Distance from Moving Average (%)
+      selectWrap.classList.remove('hidden');
+      rsiBadge.classList.add('hidden');
+      subtitle.textContent = 'Measures how stretched the S&P 500 is above or below the selected average.';
+      legend.innerHTML = `
+        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500"></span>Above MA</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-rose-500"></span>Below MA</span>
+      `;
+
+      const target = state.oscillatorTarget;
+      const useEma = state.maType === 'EMA';
+      const spreadValues = visible.map(d => {
+        const maVal = useEma ? d.ema[target] : d.sma[target];
+        if (maVal === null || !Number.isFinite(maVal)) return null;
+        return ((d.close - maVal) / maVal) * 100;
+      });
+
+      const validVals = spreadValues.filter(v => v !== null);
+      if (validVals.length) {
+        const maxV = Math.max(...validVals);
+        const minV = Math.min(...validVals);
+        const curV = validVals[validVals.length - 1];
+        statsEl.textContent = `Current: ${fmtSigned(curV, 2, '%')} · Max: ${fmtSigned(maxV, 2, '%')} · Min: ${fmtSigned(minV, 2, '%')}`;
+      } else {
+        statsEl.textContent = 'No values in range';
+      }
+
+      const targetLabel = target === 'custom' ? `${state.customPeriod}D` : `${target}D`;
+      const typeLabel = useEma ? 'EMA' : 'SMA';
+
+      spreadChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: `% vs ${targetLabel} ${typeLabel}`,
+              data: spreadValues,
+              backgroundColor: spreadValues.map(v =>
+                v === null ? 'transparent' : v >= 0 ? 'rgba(16, 185, 129, 0.78)' : 'rgba(244, 63, 94, 0.78)'
+              ),
+              borderRadius: 2,
+              barPercentage: 0.92,
+              categoryPercentage: 0.95
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(15, 23, 42, 0.95)',
+              padding: 9,
+              cornerRadius: 8,
+              titleFont: { family: 'Inter', size: 11, weight: '600' },
+              bodyFont: { family: 'Inter', size: 11 },
+              callbacks: {
+                title: (items) => {
+                  const row = visible[items[0]?.dataIndex];
+                  return row ? fmtShortDate(row.date) : '';
+                },
+                label: (item) => {
+                  const v = item.raw;
+                  if (v === null) return ' N/A';
+                  return ` ${fmtSigned(v, 2, '%')} vs ${targetLabel} ${typeLabel}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#64748b', font: { family: 'Inter', size: 10 }, maxTicksLimit: 8, maxRotation: 0 }
+            },
+            y: {
+              position: 'right',
+              grid: {
+                color: (ctx) => (ctx.tick.value === 0 ? '#64748b' : '#f1f5f9'),
+                lineWidth: (ctx) => (ctx.tick.value === 0 ? 1.25 : 1)
+              },
+              border: { display: false },
+              ticks: {
+                color: '#64748b',
+                font: { family: 'Inter', size: 10 },
+                callback: (v) => `${Number(v).toFixed(1)}%`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderTable() {
+      const useEma = state.maType === 'EMA';
+      const typeLabel = useEma ? 'EMA' : 'SMA';
+      document.getElementById('tableTypeLabel').textContent = typeLabel;
+      document.getElementById('thShort').textContent = `20D ${typeLabel}`;
+      document.getElementById('thMid').textContent = `50D ${typeLabel}`;
+      document.getElementById('thLong').textContent = `200D ${typeLabel}`;
+      document.getElementById('thCustom').textContent = `${state.customPeriod}D ${typeLabel}`;
+
+      let rows = [...computedSeries].reverse();
+
+      if (state.tableFilter === 'crossovers') {
+        rows = rows.filter(r => r.crossover !== null);
+      } else if (state.tableFilter === 'custom') {
+        rows = rows.filter(r => r.isCustom);
+      }
+
+      const q = state.tableSearch.trim().toLowerCase();
+      if (q) {
+        rows = rows.filter(r => r.date.toLowerCase().includes(q) || fmtShortDate(r.date).toLowerCase().includes(q));
+      }
+
+      const total = rows.length;
+      const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+
+      const start = (state.page - 1) * state.pageSize;
+      const slice = rows.slice(start, start + state.pageSize);
+
+      const tbody = document.getElementById('historyTableBody');
+      if (!slice.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-slate-400">No matching trading days found.</td></tr>`;
+      } else {
+        tbody.innerHTML = slice.map(r => {
+          const src = useEma ? r.ema : r.sma;
+          const v200 = src[200];
+          const vs200 = v200 ? ((r.close - v200) / v200) * 100 : null;
+          const dayUp = r.dayDiff >= 0;
+
+          let actionHtml = '<span class="text-slate-300">—</span>';
+          if (r.crossover === 'golden') {
+            actionHtml = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Golden Cross</span>';
+          } else if (r.crossover === 'death') {
+            actionHtml = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">Death Cross</span>';
+          }
+          if (r.isCustom) {
+            actionHtml = `<div class="inline-flex items-center gap-1.5 justify-end">
+              ${r.crossover ? actionHtml : '<span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">Logged</span>'}
+              <button type="button" data-del-date="${r.date}" class="del-entry-btn p-1 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer" title="Delete entry">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>`;
+          }
+
+          return `<tr class="hover:bg-slate-50/80 transition-colors ${r.isCustom ? 'bg-indigo-50/20' : ''}">
+            <td class="py-2.5 px-4 font-medium text-slate-900 whitespace-nowrap">${r.date}</td>
+            <td class="py-2.5 px-4 text-right font-semibold text-slate-900">${fmtNum(r.close)}</td>
+            <td class="py-2.5 px-4 text-right font-medium ${dayUp ? 'text-emerald-600' : 'text-rose-600'}">${fmtSigned(r.dayPct, 2, '%')}</td>
+            <td class="py-2.5 px-4 text-right text-slate-600">${fmtNum(src[20])}</td>
+            <td class="py-2.5 px-4 text-right text-slate-600">${fmtNum(src[50])}</td>
+            <td class="py-2.5 px-4 text-right text-slate-600">${fmtNum(src[200])}</td>
+            <td class="py-2.5 px-4 text-right text-slate-600">${fmtNum(src.custom)}</td>
+            <td class="py-2.5 px-4 text-right font-medium ${vs200 === null ? 'text-slate-400' : vs200 >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${vs200 === null ? '—' : fmtSigned(vs200, 2, '%')}</td>
+            <td class="py-2.5 px-4 text-right whitespace-nowrap">${actionHtml}</td>
+          </tr>`;
+        }).join('');
+      }
+
+      document.getElementById('paginationInfo').textContent = total
+        ? `Showing ${start + 1}–${Math.min(start + state.pageSize, total)} of ${total}`
+        : 'Showing 0 of 0';
+      document.getElementById('pageIndicator').textContent = `${state.page} / ${totalPages}`;
+      document.getElementById('prevPageBtn').disabled = state.page <= 1;
+      document.getElementById('nextPageBtn').disabled = state.page >= totalPages;
+    }
+
+    function updateAll() {
+      computedSeries = buildMergedSeries();
+      renderHeader();
+      renderKPIs();
+      renderMainChart();
+      renderSpreadChart();
+      renderTable();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 6. EVENT WIRING
+    // =========================================================================
+    function syncCustomPeriod(val) {
+      const n = Math.max(5, Math.min(250, Math.round(Number(val) || 30)));
+      state.customPeriod = n;
+      document.getElementById('customPeriodSlider').value = String(n);
+      document.getElementById('customPeriodInput').value = String(n);
+      document.getElementById('customPillNum').textContent = String(n);
+      const customOpt = document.querySelector('#oscillatorSelect option[value="custom"]');
+      if (customOpt) customOpt.textContent = `Custom (${n}D)`;
+      updateAll();
+    }
+
+    function setupEvents() {
+      // Time range buttons
+      document.querySelectorAll('.range-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.range = btn.dataset.range;
+          document.querySelectorAll('.range-btn').forEach(b => {
+            b.classList.remove('pill-active');
+            b.classList.add('text-slate-600');
+          });
+          btn.classList.add('pill-active');
+          btn.classList.remove('text-slate-600');
+          renderMainChart();
+          renderSpreadChart();
+        });
+      });
+
+      // MA type toggle
+      document.querySelectorAll('.matype-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.maType = btn.dataset.matype;
+          document.querySelectorAll('.matype-btn').forEach(b => {
+            b.classList.remove('pill-active');
+            b.classList.add('text-slate-600');
+          });
+          btn.classList.add('pill-active');
+          btn.classList.remove('text-slate-600');
+          updateAll();
+        });
+      });
+
+      // Overlay toggles
+      const activeStyles = {
+        '20': ['bg-indigo-50', 'text-indigo-700', 'border-indigo-200'],
+        '50': ['bg-amber-50', 'text-amber-700', 'border-amber-200'],
+        '100': ['bg-teal-50', 'text-teal-700', 'border-teal-200'],
+        '200': ['bg-rose-50', 'text-rose-700', 'border-rose-200'],
+        'custom': ['bg-violet-50', 'text-violet-700', 'border-violet-200']
+      };
+      const inactiveStyles = ['bg-white', 'text-slate-500', 'border-slate-200', 'hover:bg-slate-50'];
+
+      document.querySelectorAll('.ma-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.ma;
+          state.activeMAs[key] = !state.activeMAs[key];
+          if (state.activeMAs[key]) {
+            btn.classList.remove(...inactiveStyles);
+            btn.classList.add(...activeStyles[key]);
+          } else {
+            btn.classList.remove(...activeStyles[key]);
+            btn.classList.add(...inactiveStyles);
+          }
+          renderMainChart();
+        });
+      });
+
+      // Custom period controls
+      document.getElementById('customPeriodSlider').addEventListener('input', (e) => {
+        if (!state.activeMAs.custom) {
+          const btn = document.querySelector('.ma-toggle[data-ma="custom"]');
+          if (btn) btn.click();
+        }
+        syncCustomPeriod(e.target.value);
+      });
+      document.getElementById('customPeriodInput').addEventListener('change', (e) => {
+        if (!state.activeMAs.custom) {
+          const btn = document.querySelector('.ma-toggle[data-ma="custom"]');
+          if (btn) btn.click();
+        }
+        syncCustomPeriod(e.target.value);
+      });
+
+      // Bollinger Bands toggle
+      document.getElementById('bbToggleBtn').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        state.showBollinger = !state.showBollinger;
+        if (state.showBollinger) {
+          btn.classList.remove('bg-white', 'text-slate-500', 'border-slate-200', 'hover:bg-slate-50');
+          btn.classList.add('bg-sky-50', 'text-sky-700', 'border-sky-200');
+        } else {
+          btn.classList.remove('bg-sky-50', 'text-sky-700', 'border-sky-200');
+          btn.classList.add('bg-white', 'text-slate-500', 'border-slate-200', 'hover:bg-slate-50');
+        }
+        renderMainChart();
+      });
+
+      // Lower oscillator tab switch (MA Distance % vs RSI 14)
+      document.querySelectorAll('.osc-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.oscillatorMode = btn.dataset.oscmode;
+          document.querySelectorAll('.osc-mode-btn').forEach(b => {
+            b.classList.remove('pill-active');
+            b.classList.add('text-slate-600');
+          });
+          btn.classList.add('pill-active');
+          btn.classList.remove('text-slate-600');
+          renderSpreadChart();
+        });
+      });
+
+      // Oscillator selector
+      document.getElementById('oscillatorSelect').addEventListener('change', (e) => {
+        state.oscillatorTarget = e.target.value;
+        renderSpreadChart();
+      });
+
+      // Scroll to Log Close button
+      document.getElementById('scrollToLogBtn').addEventListener('click', () => {
+        document.getElementById('logSection').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => document.getElementById('newPriceInput').focus(), 350);
+      });
+
+      // Default date in Log Close form to next weekday after Dec 18, 2026 (2026-12-21)
+      document.getElementById('newDateInput').value = '2026-12-21';
+
+      // Log new close form
+      document.getElementById('logCloseForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const dateVal = document.getElementById('newDateInput').value;
+        const priceVal = Number(document.getElementById('newPriceInput').value);
+
+        if (!dateVal || !Number.isFinite(priceVal) || priceVal <= 0) {
+          showToast('Please enter a valid date and positive closing price.', 'error');
+          return;
+        }
+
+        const existingIdx = state.customEntries.findIndex(x => x.date === dateVal);
+        if (existingIdx >= 0) {
+          state.customEntries[existingIdx].close = priceVal;
+        } else {
+          state.customEntries.push({ date: dateVal, close: priceVal });
+        }
+        saveCustomEntries();
+        document.getElementById('newPriceInput').value = '';
+        state.page = 1;
+        updateAll();
+        showToast(`Saved ${fmtNum(priceVal)} for ${fmtShortDate(dateVal)}.`, 'success');
+      });
+
+      // Reset data inline confirmation
+      document.getElementById('resetDataBtn').addEventListener('click', () => {
+        document.getElementById('resetConfirmWrap').classList.remove('hidden');
+      });
+      document.getElementById('cancelResetBtn').addEventListener('click', () => {
+        document.getElementById('resetConfirmWrap').classList.add('hidden');
+      });
+      document.getElementById('confirmResetBtn').addEventListener('click', () => {
+        state.customEntries = [];
+        saveCustomEntries();
+        document.getElementById('resetConfirmWrap').classList.add('hidden');
+        state.page = 1;
+        updateAll();
+        showToast('Restored built-in S&P 500 history.', 'info');
+      });
+
+      // Export CSV
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const headers = ['date','close','sma_20','sma_50','sma_100','sma_200',`sma_${state.customPeriod}`,'ema_20','ema_50','ema_100','ema_200',`ema_${state.customPeriod}`,'bb_upper_20','bb_lower_20','rsi_14','crossover'];
+        const lines = [headers.join(',')];
+        for (const r of computedSeries) {
+          const fmt = v => v === null ? '' : v.toFixed(2);
+          lines.push([
+            r.date, r.close.toFixed(2),
+            fmt(r.sma[20]), fmt(r.sma[50]), fmt(r.sma[100]), fmt(r.sma[200]), fmt(r.sma.custom),
+            fmt(r.ema[20]), fmt(r.ema[50]), fmt(r.ema[100]), fmt(r.ema[200]), fmt(r.ema.custom),
+            fmt(r.bb.upper), fmt(r.bb.lower), fmt(r.rsi14),
+            r.crossover || ''
+          ].join(','));
+        }
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `sp500_moving_averages_${computedSeries[computedSeries.length - 1]?.date || 'export'}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Exported CSV with calculated moving averages.', 'success');
+      });
+
+      // Import CSV
+      document.getElementById('importCsvInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || '');
+          const rows = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          let added = 0;
+          for (const line of rows) {
+            const parts = line.split(',').map(p => p.trim().replace(/^["']|["']$/g, ''));
+            if (parts.length < 2) continue;
+            const dateStr = parts[0];
+            const closeNum = Number(parts[1]);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !Number.isFinite(closeNum) || closeNum <= 0) continue;
+            const idx = state.customEntries.findIndex(x => x.date === dateStr);
+            if (idx >= 0) state.customEntries[idx].close = closeNum;
+            else state.customEntries.push({ date: dateStr, close: closeNum });
+            added++;
+          }
+          if (added > 0) {
+            saveCustomEntries();
+            state.page = 1;
+            updateAll();
+            showToast(`Imported ${added} closing price row${added === 1 ? '' : 's'}.`, 'success');
+          } else {
+            showToast('No valid YYYY-MM-DD,close rows found in CSV.', 'error');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      // Table filters
+      document.querySelectorAll('.tbl-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tableFilter = btn.dataset.filter;
+          state.page = 1;
+          document.querySelectorAll('.tbl-filter-btn').forEach(b => {
+            b.classList.remove('pill-active');
+            b.classList.add('text-slate-600');
+          });
+          btn.classList.add('pill-active');
+          btn.classList.remove('text-slate-600');
+          renderTable();
+          if (window.lucide) lucide.createIcons();
+        });
+      });
+
+      document.getElementById('tableSearch').addEventListener('input', (e) => {
+        state.tableSearch = e.target.value;
+        state.page = 1;
+        renderTable();
+        if (window.lucide) lucide.createIcons();
+      });
+
+      // Table row delete delegation
+      document.getElementById('historyTableBody').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('.del-entry-btn');
+        if (!delBtn) return;
+        const dt = delBtn.dataset.delDate;
+        state.customEntries = state.customEntries.filter(x => x.date !== dt);
+        saveCustomEntries();
+        updateAll();
+        showToast(`Removed entry for ${fmtShortDate(dt)}.`, 'info');
+      });
+
+      // Pagination
+      document.getElementById('prevPageBtn').addEventListener('click', () => {
+        if (state.page > 1) {
+          state.page--;
+          renderTable();
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+      document.getElementById('nextPageBtn').addEventListener('click', () => {
+        state.page++;
+        renderTable();
+        if (window.lucide) lucide.createIcons();
+      });
+    }
+
+    // Auto-load live JSON data when hosted on GitHub Pages (falls back to built-in BASE_DATA)
+    async function loadExternalData() {
+      try {
+        const resp = await fetch('./sp500_data.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!resp.ok) return;
+        const json = await resp.json();
+        if (Array.isArray(json.data) && json.data.length > 0) {
+          BASE_DATA.length = 0;
+          for (const row of json.data) {
+            if (Array.isArray(row) && row.length >= 2 && Number.isFinite(Number(row[1]))) {
+              BASE_DATA.push([String(row[0]), Number(row[1])]);
+            }
+          }
+          if (json.symbol) BASE_SNAPSHOT.symbol = String(json.symbol);
+          updateAll();
+        }
+      } catch (e) {
+        // Fallback silently to built-in BASE_DATA when opened locally
+      }
+    }
+
+    // Boot
+    document.addEventListener('DOMContentLoaded', () => {
+      const customOpt = document.querySelector('#oscillatorSelect option[value="custom"]');
+      if (customOpt) customOpt.textContent = `Custom (${state.customPeriod}D)`;
+      setupEvents();
+      updateAll();
+      loadExternalData();
+    });
+  </script>
+</body>
+</html>
